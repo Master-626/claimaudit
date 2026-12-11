@@ -10,7 +10,7 @@ ClaimAudit is an open-source static web app for reviewing AI-generated answers a
 - Split English and Chinese drafts locally, then review issues by severity and status.
 - Accept, ignore, or re-check individual claims. Decisions are recorded in the report and leave the draft text intact.
 - Compare reviews from a second model. The comparison shows whether issue categories match by type and severity. Read both reviews for the actual findings.
-- Download or copy the full report as Markdown or JSON. Reports identify demo or live reviews, model and language, and partial or mixed runs. JSON reports use schema version 2.
+- Download or copy the full report as Markdown, JSON, or CSV. Markdown and JSON reports identify demo or live reviews, model and language, and partial or mixed runs; CSV exports tabular claim, model, review status, finding, comparison, and error rows. JSON reports use schema version 2.
 
 ## Privacy
 
