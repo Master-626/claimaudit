@@ -9,12 +9,12 @@ ClaimAudit is an open-source static web app for reviewing AI-generated answers a
 - Start with a bilingual, offline sample audit. No key is needed for the sample.
 - Split English and Chinese drafts locally, then review issues by severity and status.
 - Accept, ignore, or re-check individual claims. Decisions are recorded in the report and leave the draft text intact.
-- Compare reviews from a second provider. The agreement indicator compares issue types and severities, so read both reviews before deciding.
-- Download or copy the full report as Markdown or JSON.
+- Compare reviews from a second model. The comparison shows whether issue categories match by type and severity. Read both reviews for the actual findings.
+- Download or copy the full report as Markdown or JSON. Reports identify demo or live reviews, model and language, and partial or mixed runs. JSON reports use schema version 2.
 
 ## Privacy
 
-Drafts are never uploaded to any server run by this project. When you run a live audit, the relevant claim text goes directly from your browser to the configured provider endpoints. Each API key is sent only to its configured endpoint. Keys live in browser memory by default. If you opt to remember a key, it is stored in this browser’s localStorage. Use **Forget key** to remove it. The app has no telemetry or analytics.
+Drafts are never uploaded to any server run by this project. When you run a live audit, the relevant claim text goes directly from your browser to the configured provider endpoints. Each API key is sent only to its configured endpoint. Keys live in browser memory by default. If you opt to remember a key, it is stored in this browser’s localStorage. localStorage is scoped to the origin (scheme, host, and port). Other pages on the same origin can read remembered keys, including other projects under the same `*.github.io` host. Use memory-only keys on shared origins, or a dedicated origin for remembered keys. Use **Forget key** to remove a saved key. The app has no telemetry or analytics.
 
 ## Supported providers
 
@@ -26,11 +26,13 @@ Drafts are never uploaded to any server run by this project. When you run a live
 
 Use a trusted endpoint that permits cross-origin requests from your app origin and accepts browser API access. CORS and account or model restrictions are controlled by the provider. If a provider blocks browser requests, the app cannot bypass that restriction.
 
+Settings previews the POST URL. Use the full compatible request URL or its base path. A bare origin becomes `/chat/completions`. URLs must use HTTPS, with HTTP allowed for `localhost`, `127.0.0.1`, and `[::1]`. The URL must omit user information, query strings, and fragments. Requests reject redirects. A cross-origin endpoint must permit the app origin, POST, and the preflight request headers for the selected provider. Allow `Content-Type` plus `Authorization` for compatible endpoints, `x-goog-api-key` for Gemini, or `x-api-key`, `anthropic-version`, and `anthropic-dangerous-direct-browser-access` for Anthropic. Browsers may also require permission to access loopback from a hosted page.
+
 Not affiliated with any AI vendor.
 
 ## Run locally
 
-Use Node.js 20 or 22.
+Use Node.js 20.19.0 or later in the 20.x series, 22.13.0 or later in the 22.x series, or 24.x. CI tests the minimum version in each series.
 
 ```sh
 npm ci
@@ -43,11 +45,13 @@ Open the printed local URL under `/claimaudit/`. Run the project checks with `np
 
 ## Deploy to GitHub Pages
 
-In the repository’s **Settings → Pages**, choose **GitHub Actions** as the source. A push to `main` triggers the Pages workflow, which builds and deploys `dist/`. The configured base path is `/claimaudit/`. Update `vite.config.ts` if your deployment uses another path.
+In the repository’s **Settings → Pages**, choose **GitHub Actions** as the source. A push to `main` triggers the Pages workflow, which runs lint, typecheck, and tests before building and deploying `dist/`. The configured base path is `/claimaudit/`. Update `vite.config.ts` if your deployment uses another path.
 
 ## Screenshots
 
-Screenshots will be added in [docs/screenshots](docs/screenshots/).
+![ClaimAudit desktop view in demo mode](docs/screenshots/desktop.png)
+
+![ClaimAudit mobile view](docs/screenshots/mobile.png)
 
 ## Limitations
 
