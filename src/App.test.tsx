@@ -427,3 +427,73 @@ it('downloads both formats with stable filenames', () => {
     vi.useRealTimers()
   }
 })
+
+it('exports CSV via download (with UTF-8 BOM) and clipboard in both locales', async () => {
+  const copy = copyReport()
+  const blobs: Blob[] = []
+  const makeUrl = vi.fn((blob: Blob) => { blobs.push(blob); return 'blob:csv' })
+  class DownloadUrl extends URL {
+    static createObjectURL = makeUrl
+    static revokeObjectURL = vi.fn()
+  }
+  vi.stubGlobal('URL', DownloadUrl)
+  const filenames: string[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    filenames.push(this.download)
+  })
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: 'Copy CSV' }))
+  await screen.findByText('Report copied.')
+  expect(copy.mock.calls[0][0]).toMatch(/^Claim ID,Claim,Status,/)
+  expect(copy.mock.calls[0][0].startsWith('\uFEFF')).toBe(false)
+  expect(copy.mock.calls[0][0].split('\r\n')).toHaveLength(5)
+  fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }))
+  expect(filenames).toEqual(['claimaudit-report.csv'])
+  expect(blobs[0].type).toBe('text/csv;charset=utf-8')
+  const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsArrayBuffer(blobs[0])
+  })
+  const bytes = new Uint8Array(buffer)
+  expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+  const downloaded = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
+  expect(downloaded.startsWith('\uFEFF')).toBe(true)
+  expect(downloaded.slice(1)).toBe(copy.mock.calls[0][0])
+  fireEvent.click(screen.getByRole('button', { name: '中文' }))
+  fireEvent.click(screen.getByRole('button', { name: '复制 CSV' }))
+  await screen.findByText('报告已复制。')
+  expect(copy.mock.calls[1][0]).toMatch(/^论断编号,论断,状态,/)
+})
+
+it('separates provenance in CSV when a failed re-check uses a different model', async () => {
+  dialogShim()
+  rememberedSettings()
+  const copy = copyReport()
+  const fetchMock = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(response([1], 'Initial', [{ severity: 'high', type: 'fact', issue: 'Original finding', fix: 'Original fix' }]))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<App />)
+  fireEvent.change(screen.getByLabelText('Draft'), { target: { value: 'A claim.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Audit' }))
+  await screen.findByText('Original finding')
+  const dialog = openSettings()
+  const primary = within(dialog.getByRole('group', { name: 'Primary model' }))
+  fireEvent.change(primary.getByLabelText('Provider'), { target: { value: 'gemini' } })
+  fireEvent.change(primary.getByLabelText('Model name'), { target: { value: 'retry-model' } })
+  fireEvent.change(primary.getByLabelText('API key'), { target: { value: 'gemini-key' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Save settings' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Re-check · Claim 1' }))
+  await screen.findByText('Primary model · Previous review · Failed')
+  fireEvent.click(screen.getByRole('button', { name: 'Copy CSV' }))
+  await screen.findByText('Report copied.')
+  const rows = copy.mock.calls[0][0].split('\r\n')
+  expect(rows).toEqual([
+    'Claim ID,Claim,Status,Reviewer,Provider,Model name,Review status,Summary,Severity,Issue type,Issue,Suggested fix,Comparison,Error',
+    '1,A claim.,Pending,Primary model,OpenAI-compatible,audit-model,Previous review · Completed,Initial 1,High,Fact,Original finding,Original fix,,',
+    '1,A claim.,Pending,Primary model,Gemini,retry-model,Latest attempt · Failed,,,,,,,The provider is overloaded. Wait a moment and try again.',
+  ])
+})
