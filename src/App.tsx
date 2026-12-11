@@ -3,7 +3,7 @@ import { completion, currentComparison, highestSeverity, reviewState, severities
 import { demoClaims, sampleLanguage, samples } from './demo'
 import { errorKey, languages, type MessageKey, type Messages } from './i18n'
 import { auditBatches, configurationErrors, providerIdentity, requestAudit } from './providers'
-import { exportJson, exportMarkdown } from './report'
+import { exportCsv, exportJson, exportMarkdown } from './report'
 import { credentialChanged, languageKey, loadLanguage, loadSettings, readSettings, saveSettings, settingsKey, slots, updateStoredSettings, withoutKey, type Settings, type Slot } from './settings'
 import { SettingsDialog } from './SettingsDialog'
 
@@ -315,15 +315,18 @@ export default function App() {
     }
   }
 
-  async function exportReport(format: 'md' | 'json', copy: boolean) {
+  async function exportReport(format: 'md' | 'json' | 'csv', copy: boolean) {
     const mode = fixtureSet || (demo && !claims.some((claim) => claim.run?.mode === 'live')) ? 'demo' : 'live'
-    const content = format === 'md' ? exportMarkdown(claims, t, mode, language) : exportJson(claims, mode, language)
+    const content = format === 'md' ? exportMarkdown(claims, t, mode, language)
+      : format === 'json' ? exportJson(claims, mode, language) : exportCsv(claims, t)
     if (copy) {
       try { await navigator.clipboard.writeText(content); setNotice('copied') }
       catch { setNotice('copyError') }
       return
     }
-    const url = URL.createObjectURL(new Blob([content], { type: format === 'md' ? 'text/markdown;charset=utf-8' : 'application/json' }))
+    const mime = format === 'md' ? 'text/markdown;charset=utf-8'
+      : format === 'json' ? 'application/json' : 'text/csv;charset=utf-8'
+    const url = URL.createObjectURL(new Blob([format === 'csv' ? '\uFEFF' + content : content], { type: mime }))
     const link = document.createElement('a')
     link.href = url
     link.download = `claimaudit-report.${format}`
@@ -385,6 +388,8 @@ export default function App() {
               <button disabled={!claims.length || busy} onClick={() => void exportReport('md', true)}>{t.copyMd}</button>
               <button disabled={!claims.length || busy} onClick={() => void exportReport('json', false)}>{t.downloadJson}</button>
               <button disabled={!claims.length || busy} onClick={() => void exportReport('json', true)}>{t.copyJson}</button>
+              <button disabled={!claims.length || busy} onClick={() => void exportReport('csv', false)}>{t.downloadCsv}</button>
+              <button disabled={!claims.length || busy} onClick={() => void exportReport('csv', true)}>{t.copyCsv}</button>
             </div>
           </section>
         </div>
