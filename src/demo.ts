@@ -1,4 +1,4 @@
-import { splitClaims, type Review } from './audit'
+import { splitClaims, type Review, type Run } from './audit'
 import type { Language } from './settings'
 
 export const samples = {
@@ -26,5 +26,8 @@ export function sampleLanguage(draft: string) {
 }
 
 export function demoClaims(draftLanguage: Language, reviewLanguage: Language = draftLanguage) {
-  return splitClaims(samples[draftLanguage]).map((claim, index) => ({ ...claim, primary: reviews[reviewLanguage][index] }))
+  const run: Run = { id: 0, mode: 'demo', time: new Date().toISOString(), language: reviewLanguage }
+  return splitClaims(samples[draftLanguage]).map((claim, index) => ({
+    ...claim, primary: reviews[reviewLanguage][index], run, primaryRun: run, primaryStage: 'done' as const,
+  }))
 }
