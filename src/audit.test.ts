@@ -44,22 +44,51 @@ describe('model response', () => {
 it('compares reviews independently of wording and order', () => {
   const primary = demoClaims('en')[0].primary
   const secondary: Review = { summary: 'Different wording', findings: [{ ...primary.findings[0], fix: 'Check conditions' }] }
-  expect(comparison(primary, secondary)).toBe('agreement')
-  expect(comparison(primary, { ...secondary, findings: [] })).toBe('disagreement')
+  expect(comparison(primary, secondary)).toBe('matchingCategories')
+  expect(comparison(primary, { ...secondary, findings: [] })).toBe('differentCategories')
   expect(comparison(primary)).toBeUndefined()
 })
 
 it('exports findings, fixes and decisions in Markdown and JSON', () => {
   const first = demoClaims('en')[0]
-  const claims = [{ ...first, text: '[draft](javascript:example)', status: 'accepted' as const, secondary: first.primary }]
-  expect(exportMarkdown(claims)).toContain('\\[draft\\]\\(javascript:example\\)')
+  const claims = [{ ...first, text: '[draft](javascript:example)', status: 'accepted' as const, secondary: first.primary, secondaryRun: first.run, secondaryStage: 'done' as const }]
+  expect(exportMarkdown(claims)).toContain('\\[draft\\]\\(javascript\\:example\\)')
   expect(exportMarkdown(claims)).toContain('**High · Fact**')
   expect(exportMarkdown(claims)).toContain('Suggested fix')
-  expect(exportMarkdown(claims)).toContain('Agreement')
+  expect(exportMarkdown(claims)).toContain('Matching issue categories')
   expect(exportMarkdown(claims, zh)).toContain('已接受')
-  expect(JSON.parse(exportJson(claims))).toEqual({ version: 1, claims: [{ ...claims[0], comparison: 'agreement' }] })
+  expect(JSON.parse(exportJson(claims))).toEqual({ version: 2, mode: 'demo', language: 'en', completion: 'complete', claims: [{ ...claims[0], comparison: 'matching_issue_categories' }] })
 })
 
 it('has identical keys in both locales', () => {
   expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
+})
+
+
+it('preserves initials, splits sentence-final acronyms and joins soft wraps', () => {
+  const draft = 'A. Smith measured 3.14 cm. We visited the U.S. It rained.\rThis soft\r\nwrapped line continues.\n\nA. First item\nB. Second item\n- 列表内\n容；继续。'
+  expect(splitClaims(draft).map(({ text }) => text)).toEqual([
+    'A. Smith measured 3.14 cm.', 'We visited the U.S.', 'It rained.', 'This soft wrapped line continues.',
+    'First item', 'Second item', '列表内容；', '继续。',
+  ])
+})
+
+it('skips invalid envelopes, handles shuffled IDs, and rejects conflicting candidates', () => {
+  const valid = { reviews: [{ id: 2, summary: 'Two', findings: [] }, { id: 1, summary: 'One', findings: [] }] }
+  const payload = JSON.stringify(valid)
+  const invalid = JSON.stringify({ reviews: [{ id: 1, summary: 'Missing the second review', findings: [] }] })
+  expect(parseReviews(`{"reviews":[]} ${invalid} ${payload}`, [1, 2]).get(1)?.summary).toBe('One')
+  expect(() => parseReviews(`${payload} ${payload.replace('One', 'Different')}`, [1, 2])).toThrow('parse')
+  expect(() => parseReviews('{'.repeat(1000) + payload, [1, 2])).toThrow('parse')
+})
+
+it('normalizes newlines and escapes untrusted Markdown', () => {
+  const claims = [{ ...demoClaims('zh')[0], text: '<img src=x>\ranother\r\nline',
+    primary: { summary: '    <script>\rhello\n**heading**', findings: [] }, crossError: 'overloaded' as const }]
+  const md = exportMarkdown(claims, zh, 'demo', 'zh')
+  expect(md).toContain('> \\<img src\\=x\\> another line')
+  expect(md).toContain('\n\\<script\\> hello \\*\\*heading\\*\\*\n')
+  expect(md).toContain(zh.overloaded)
+  expect(md).not.toContain('\r')
+  expect(JSON.parse(exportJson(claims)).claims[0].text).toBe('<img src=x>\nanother\nline')
 })
